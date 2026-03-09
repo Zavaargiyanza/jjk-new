@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JJK Ultimate Experience - Final</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: white; }
+        #canvas-container { position: relative; width: 100vw; height: 100vh; }
+        canvas { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+        video { display: none; }
+
+        /* UI MENU SAMPING - LEBIH DETAIL */
+        #ui-menu {
+            position: absolute; top: 40px; left: 40px; z-index: 10;
+            background: linear-gradient(90deg, rgba(0,0,0,0.8) 0%, transparent 100%);
+            padding: 30px; border-left: 4px solid #fff; backdrop-filter: blur(8px);
+        }
+        .title { font-size: 2.8rem; font-weight: 900; letter-spacing: 8px; text-transform: uppercase; margin: 0; }
+        .status { color: #00ff00; font-family: 'Courier New', monospace; font-size: 1.1rem; margin-bottom: 30px; }
+        .menu-item { 
+            margin: 12px 0; font-size: 1.3rem; opacity: 0.2; transition: all 0.5s ease;
+            transform: translateX(-10px); display: flex; align-items: center;
+        }
+        .menu-item::before { content: "▶"; margin-right: 10px; font-size: 0.8rem; opacity: 0; }
+        .active-menu { opacity: 1; transform: translateX(20px); font-weight: bold; color: #fff; }
+        .active-menu::before { opacity: 1; animation: blink 0.5s infinite; }
+
+        /* EFEK VISUAL LAYERS */
+        .layer { position: fixed; inset: 0; display: none; z-index: 5; pointer-events: none; justify-content: center; align-items: center; }
+
+        /* 1. Hollow Purple (Detail Partikel) */
+        #purple-orb {
+            position: absolute; width: 280px; height: 280px;
+            background: radial-gradient(circle, #b026ff 10%, #4b0082 50%, transparent 75%);
+            border-radius: 50%; box-shadow: 0 0 100px #8a2be2, inset 0 0 60px #fff;
+            animation: insane-pulse 0.2s infinite alternate;
+        }
+        #purple-orb::after {
+            content: ""; position: absolute; inset: -20px; border-radius: 50%;
+            border: 2px solid #ba55d3; animation: rotate-ring 1s linear infinite;
+        }
+
+        /* 2. Malevolent Shrine (Animasi Kuat) */
+        #shrine-layer { background: radial-gradient(circle, rgba(200,0,0,0.4), rgba(0,0,0,0.95)); }
+        .shrine-img { 
+            width: 95%; max-width: 1100px; opacity: 0;
+            transform: translateY(100%) scale(0.8); 
+            transition: all 1.2s cubic-bezier(0.19, 1, 0.22, 1);
+            filter: drop-shadow(0 0 50px #ff0000);
+        }
+        #shrine-layer.active .shrine-img { opacity: 0.8; transform: translateY(-50px) scale(1.1); }
+
+        /* 3. Infinite Void (Animasi Galaksi) */
+        #void-layer { background: #000; }
+        .stars {
+            position: absolute; width: 200%; height: 200%;
+            background-image: radial-gradient(2px 2px at 20px 30px, #eee, rgba(0,0,0,0)),
+                              radial-gradient(2px 2px at 40px 70px, #fff, rgba(0,0,0,0));
+            background-size: 200px 200px; animation: star-move 10s linear infinite;
+        }
+
+        /* Teks Kanji Besar */
+        #domain-text {
+            position: absolute; font-size: 8rem; font-weight: 900;
+            color: white; text-shadow: 0 0 30px red; z-index: 20;
+            opacity: 0; transform: scale(3); transition: all 0.5s;
+        }
+        #domain-layer.active #domain-text { opacity: 1; transform: scale(1); }
+
+        @keyframes insane-pulse { from { transform: scale(0.95); } to { transform: scale(1.05); } }
+        @keyframes rotate-ring { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes star-move { from { transform: translate(-10%, -10%) rotate(0deg); } to { transform: translate(0, 0) rotate(5deg); } }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div id="ui-menu">
+    <div class="title">JUJUTSU KAISEN</div>
+    <div id="status-display" class="status">SYSTEM: NEUTRAL</div>
+    <div id="m-void" class="menu-item">Domain Expansion: Infinite Void</div>
+    <div id="m-purple" class="menu-item">Secret Technique: Hollow Purple</div>
+    <div id="m-shrine" class="menu-item">Domain Expansion: Malevolent Shrine</div>
+</div>
+
+<div id="canvas-container">
+    <video id="webcam" autoplay playsinline></video>
+    <canvas id="output_canvas"></canvas>
+    
+    <div id="purple-layer" class="layer"><div id="purple-orb"></div></div>
+    
+    <div id="shrine-layer" class="layer">
+        <img class="shrine-img" src="https://i.ibb.co/L6S9X7Y/shrine-transparent.png">
+    </div>
+
+    <div id="void-layer" class="layer">
+        <div class="stars"></div>
+        <h1 style="font-size: 6rem; letter-spacing: 20px; z-index: 6;">INFINITE VOID</h1>
+    </div>
+</div>
+
+<audio id="sfx-purple" src="https://www.myinstants.com/media/sounds/hollow-purple.mp3"></audio>
+<audio id="sfx-shrine" src="https://www.myinstants.com/media/sounds/sukuna-domain-expansion.mp3"></audio>
+<audio id="sfx-void" src="https://www.myinstants.com/media/sounds/gojo-domain-expansion-infinite-void.mp3"></audio>
+
+<script>
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    
+    const layers = { purple: document.getElementById('purple-layer'), shrine: document.getElementById('shrine-layer'), void: document.getElementById('void-layer') };
+    const menuItems = { purple: document.getElementById('m-purple'), shrine: document.getElementById('m-shrine'), void: document.getElementById('m-void') };
+    const audios = { purple: document.getElementById('sfx-purple'), shrine: document.getElementById('sfx-shrine'), void: document.getElementById('sfx-void') };
+
+    let currentActive = null;
+
+    function onResults(results) {
+        canvasElement.width = videoElement.videoWidth;
+        canvasElement.height = videoElement.videoHeight;
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+        canvasCtx.translate(canvasElement.width, 0); canvasCtx.scale(-1, 1);
+        canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+        let detected = null;
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const hand = results.multiHandLandmarks[0];
+            drawConnectors(canvasCtx, hand, HAND_CONNECTIONS, {color: '#ff0000', lineWidth: 4});
+
+            // LOGIKA POSE SANGAT DETAIL
+            const distOK = Math.hypot(hand[4].x - hand[8].x, hand[4].y - hand[8].y);
+            const isIndexUp = hand[8].y < hand[6].y;
+            const isMiddleUp = hand[12].y < hand[10].y;
+            const isPinkyDown = hand[20].y > hand[18].y;
+
+            if (distOK < 0.04) {
+                detected = "purple";
+                const x = (1 - hand[8].x) * window.innerWidth;
+                const y = hand[8].y * window.innerHeight;
+                document.getElementById('purple-orb').style.left = (x - 140) + 'px';
+                document.getElementById('purple-orb').style.top = (y - 140) + 'px';
+            } 
+            else if (isIndexUp && isMiddleUp && isPinkyDown) {
+                detected = "shrine";
+            }
+            else if (isIndexUp && !isMiddleUp) { // Pose jari telunjuk satu (Gojo Void)
+                detected = "void";
+            }
+        }
+
+        // UPDATE UI & AUDIO
+        if (detected !== currentActive) {
+            Object.keys(layers).forEach(k => {
+                const active = (k === detected);
+                layers[k].style.display = active ? 'flex' : 'none';
+                if(active) layers[k].classList.add('active'); else layers[k].classList.remove('active');
+                menuItems[k].className = active ? 'menu-item active-menu' : 'menu-item';
+                
+                if(active) {
+                    audios[k].currentTime = 0;
+                    audios[k].play().catch(() => {});
+                } else {
+                    audios[k].pause();
+                }
+            });
+            document.getElementById('status-display').innerText = detected ? `SYSTEM: ${detected.toUpperCase()} ACTIVE` : "SYSTEM: NEUTRAL";
+            currentActive = detected;
+        }
+
+        canvasCtx.restore();
+    }
+
+    const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8 });
+    hands.onResults(onResults);
+
+    const camera = new Camera(videoElement, {
+        onFrame: async () => { await hands.send({image: videoElement}); },
+        width: 1280, height: 720
+    });
+    camera.start();
+    window.onclick = () => { Object.values(audios).forEach(a => a.load()); };
+</script>
+</body>
+</html>
